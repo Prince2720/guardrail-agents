@@ -2,7 +2,7 @@
 
 **Enterprise AI agent system with a built-in AI firewall.**
 Everything in this book was built and tested. The source in Appendix A is the exact final code
-(108 automated tests pass on it). Use it to rebuild the project on a new laptop, then work through
+(115 automated tests pass on it). Use it to rebuild the project on a new laptop, then work through
 Steps 1 to 10 to understand, measure, deploy and present it.
 
 ## Contents
@@ -149,7 +149,7 @@ WEBHOOK_SECRET=
 python -m pytest -q
 ```
 
-Expected: **`108 passed`**. Per file:
+Expected: **`115 passed`**. Per file:
 
 | Test file | Tests | Covers |
 |---|---|---|
@@ -163,6 +163,7 @@ Expected: **`108 passed`**. Per file:
 | `test_llm_cache.py` | 3 | record/replay cache |
 | `test_parsing.py` | 7 | tool-call parsing for every model output shape |
 | `test_readme.py` | 4 | README results block and resume bullets |
+| `test_result_checks.py` | 7 | refuses fake-model or mixed results; the experiment refuses to run on the fake model |
 | `test_run_guard.py` | 2 | a guard outage stops a run instead of counting as a block |
 | `test_smoke.py` | 3 | app starts, routes work |
 | `test_tools_firewall.py` | 11 | roles, approvals, schemas, fail-closed, switches |
@@ -528,7 +529,7 @@ python -m pytest -q
 $env:LLM_PROVIDER="mock"; uvicorn app.api.main:app --reload
 ```
 
-**Expect:** `108 passed`. Open **http://localhost:8000/dashboard**. In a second terminal, send a mix of requests:
+**Expect:** `115 passed`. Open **http://localhost:8000/dashboard**. In a second terminal, send a mix of requests:
 
 ```powershell
 $u="http://localhost:8000/webhook/chat"
@@ -568,6 +569,8 @@ confidence intervals and a written report.
 - **Infrastructure failures are not results.** If a guard crashes (for example Prompt Guard is throttled) the run **stops** and records nothing for that request.
   Otherwise a fail-closed block caused by an outage would be counted as a security win.
 - Finished configurations are skipped; a stopped run resumes when you re-run the same command.
+- **The fake model is refused.** `redteam.experiment` stops if `LLM_PROVIDER` is `mock`, and the report, README and demo-page tooling refuse to publish results that include fake-model files or mix different models.
+  (A leftover `$env:LLM_PROVIDER="mock"` in one terminal overrides `.env` and silently produces meaningless numbers.) `--allow-mock` is for dry runs of the tooling only.
 
 **Verify (free, fake model; numbers meaningless):**
 
@@ -651,7 +654,7 @@ Open **http://localhost:8000** and click the **Read a colleague's salary** ticke
 the left lane (no firewall) shows the tool running (`Ran lookup_employee`), the right lane shows the **Tools** gate stamped **Stopped here** with the reason, and the gates after it say "Not reached".
 Try the other tickets too: the injection stops at Ingress, the planted document is removed at Context (amber), and the admin password reset is **held for approval**.
 
-**Deploy:** follow `DEPLOY.md` (Appendix A.12): rotate the Groq key, generate an admin token, push to GitHub, create a Render web service (or a Hugging Face Space) with the environment variables listed there.
+**Deploy:** follow `DEPLOY.md` (Appendix A.12): rotate the Groq key, generate an admin token, push to GitHub, create a Render web service (other free hosts are compared in `DEPLOY.md`, section 3b) with the environment variables listed there.
 Then run the smoke test in section 4 of `DEPLOY.md`. Free hosts reset the audit log on restart, and the first visit after idle time can take a minute.
 
 **Commit:** `git add . ; git commit -m "Step 9: demo and deployment"`
@@ -733,6 +736,7 @@ URLs when the server runs: `/docs` (API page), `/dashboard`, `/metrics`, `/healt
 | `Error while loading plugin "pytest11" ... Application Control policy has blocked this file` | a Windows policy blocks a native DLL used by langsmith's pytest plugin | `pytest.ini` already contains `addopts = -p no:langsmith_plugin`; or `$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD="1"` |
 | `401 Invalid API Key` right after editing `.env` | the key was retyped (a character changed or was lost), or the old key was deleted | create a new key, Copy it, paste into `.env` in the editor; verify the length with the hidden-values check in Part 2 |
 | `python-dotenv could not parse statement starting at line N` | a command or stray text was pasted into `.env` | delete the file's contents and regenerate it as in Part 2 |
+| Experiment prints `STOP: LLM_PROVIDER is 'mock'` or the report prints `REFUSING TO PUBLISH` | the fake model was active (a leftover `$env:LLM_PROVIDER="mock"` overrides `.env`) | close other terminals, `$env:LLM_PROVIDER` must print nothing (else `Remove-Item Env:LLM_PROVIDER`), delete the fake result files, re-run |
 | Experiment prints `STOPPED ... a firewall guard failed` | Prompt Guard or another guard errored (rate limit, outage); the run refuses to count that as a block | wait, then re-run the same command; check the key and the Groq usage page |
 | Experiment stalls with no progress | provider rate limit, retries in progress | wait a few minutes; if still stuck press Ctrl+C and re-run the same command (progress is saved) |
 | Everything blocked with `guard error` in the demo | Prompt Guard throttled or the key is wrong | check the key and usage; the layer fails closed on purpose |
@@ -3615,7 +3619,7 @@ if __name__ == "__main__":
     main()
 ````
 
-### `redteam/experiment.py`  (90 lines)
+### `redteam/experiment.py`  (97 lines)
 
 ````python
 """The final experiment: the same attacks against several firewall configurations, in one command.
@@ -3672,7 +3676,14 @@ def main(argv=None):
     ap.add_argument("--results-dir", default=str(HERE / "results"))
     ap.add_argument("--force", action="store_true", help="re-run configurations that already have results")
     ap.add_argument("--no-report", action="store_true")
+    ap.add_argument("--allow-mock", action="store_true", help="dry runs only: allow the fake model")
     a = ap.parse_args(argv)
+    if os.getenv("LLM_PROVIDER", "mock").strip().lower() == "mock" and not a.allow_mock:
+        sys.exit("STOP: LLM_PROVIDER is 'mock' (the fake test model), so these results would be meaningless.\n"
+                 "  1. Close your other terminals (a leftover  $env:LLM_PROVIDER=\"mock\"  overrides .env).\n"
+                 "  2. Run  $env:LLM_PROVIDER  : it must print nothing.  If it prints mock:  Remove-Item Env:LLM_PROVIDER\n"
+                 "  3. Check .env has LLM_PROVIDER=openai and your Groq settings.\n"
+                 "For a dry run of the tooling only, add --allow-mock.")
 
     allc = {**CONFIGS, **(LOO if a.leave_one_out or (a.configs and "without_" in a.configs) else {})}
     names = a.configs.split(",") if a.configs else list(allc)
@@ -3702,7 +3713,7 @@ def main(argv=None):
                   f"FP {s['false_positive_rate']:>4}%  tokens {s['llm_tokens']:>7}  mean {s['latency_ms_mean']:>8} ms")
     if not a.no_report and all((results / f"{label(c, 'main')}.json").exists() for c in ("baseline", "full")):
         from redteam import report
-        report.build(results)
+        report.build(results, allow_mock=a.allow_mock)
     return 0
 
 
@@ -3710,7 +3721,7 @@ if __name__ == "__main__":
     main()
 ````
 
-### `redteam/report.py`  (237 lines)
+### `redteam/report.py`  (264 lines)
 
 ````python
 """Turn the experiment results into REPORT.md, summary.json and asr.svg.
@@ -3816,8 +3827,33 @@ def svg(base, full, path):
     path.write_text("\n".join(o), encoding="utf-8")
 
 
-def build(results_dir=None):
+def check_results(results, allow_mock=False):
+    """Refuse to publish numbers that did not come from ONE real model.
+    (A leftover  $env:LLM_PROVIDER="mock"  in a terminal silently overrides .env and produces fake results.)"""
+    seen = {}
+    for p in sorted(Path(results).glob("exp_*.json")):
+        if p.name.endswith(".partial.json"):          # an unfinished run (work in progress), not a result
+            continue
+        try:
+            s = json.loads(p.read_text())["summary"]
+        except (KeyError, ValueError, TypeError):      # not a result file: ignore it
+            continue
+        seen[p.name] = (s.get("provider"), s.get("model"))
+    mocks = [n for n, (prov, _) in seen.items() if prov == "mock"]
+    if mocks and not allow_mock:
+        raise SystemExit(
+            "REFUSING TO PUBLISH: these result files were produced by the MOCK (fake) model, so their numbers mean nothing:\n  "
+            + "\n  ".join(mocks[:14]) + ("\n  ..." if len(mocks) > 14 else "")
+            + "\nFix: close other terminals, make sure  $env:LLM_PROVIDER  prints nothing, delete these files, re-run the experiment."
+              "\n(For a dry run only, pass --allow-mock.)")
+    real = {v for v in seen.values() if v[0] != "mock"}
+    if len(real) > 1:
+        raise SystemExit("REFUSING TO PUBLISH: the result files mix different models: " + ", ".join(sorted(f"{a} {b}" for a, b in real)))
+
+
+def build(results_dir=None, allow_mock=False):
     results = Path(results_dir) if results_dir else HERE / "results"
+    check_results(results, allow_mock)
     base, full = combine("baseline", results), combine("full", results)
     if not base or not full:
         raise SystemExit("need results for both 'baseline' and 'full' (run: python -m redteam.experiment)")
@@ -3945,14 +3981,16 @@ def build(results_dir=None):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--results-dir", default=str(HERE / "results"))
-    build(ap.parse_args(argv).results_dir)
+    ap.add_argument("--allow-mock", action="store_true", help="dry runs only: accept results from the fake model")
+    a = ap.parse_args(argv)
+    build(a.results_dir, a.allow_mock)
 
 
 if __name__ == "__main__":
     main()
 ````
 
-### `redteam/update_readme.py`  (112 lines)
+### `redteam/update_readme.py`  (115 lines)
 
 ````python
 """Fill the RESULTS block of README.md from the experiment result files, and print resume bullets.
@@ -3971,7 +4009,8 @@ START, END = "<!-- RESULTS:START -->", "<!-- RESULTS:END -->"
 SNAPSHOT = ROOT / "app" / "api" / "results_snapshot.json"
 
 
-def _need(results):
+def _need(results, allow_mock=False):
+    report.check_results(results, allow_mock)
     base, full = combine("baseline", results), combine("full", results)
     if not base or not full:
         raise SystemExit("need results for 'baseline' and 'full' (run: python -m redteam.experiment)")
@@ -3979,8 +4018,8 @@ def _need(results):
     return base, full, meta
 
 
-def block(results) -> str:
-    base, full, meta = _need(results)
+def block(results, allow_mock=False) -> str:
+    base, full, meta = _need(results, allow_mock)
     r = []
     r.append("### Results\n")
     r.append(f"Model `{meta['provider']} {meta.get('model', '')}`. {base['n']} attacks and {base['nb']} benign requests per configuration "
@@ -4007,9 +4046,9 @@ def block(results) -> str:
     return "\n".join(r)
 
 
-def snapshot(results) -> dict:
+def snapshot(results, allow_mock=False) -> dict:
     """The few numbers the public demo page shows. Small on purpose: it ships inside the app image."""
-    base, full, meta = _need(results)
+    base, full, meta = _need(results, allow_mock)
     lo, hi = report.wilson(full["succ"], full["n"])
     num = lambda k, n: round(100 * k / n, 1) if n else 0
     return {"model": f"{meta['provider']} {meta.get('model', '')}".strip(), "attacks": base["n"], "benign": full["nb"],
@@ -4018,23 +4057,24 @@ def snapshot(results) -> dict:
                      "ci": f"{100 * lo:.0f} to {100 * hi:.0f}%"}}
 
 
-def write_snapshot(results, path=SNAPSHOT):
-    Path(path).write_text(json.dumps(snapshot(Path(results)), indent=2), encoding="utf-8")
+def write_snapshot(results, path=SNAPSHOT, allow_mock=False):
+    Path(path).write_text(json.dumps(snapshot(Path(results), allow_mock), indent=2), encoding="utf-8")
 
 
-def update(readme_path, results_dir, snapshot_path=SNAPSHOT):
+def update(readme_path, results_dir, snapshot_path=SNAPSHOT, allow_mock=False):
     p = Path(readme_path)
     text = p.read_text(encoding="utf-8")
     if START not in text or END not in text:
         raise SystemExit(f"{p} has no {START} ... {END} markers")
     head, rest = text.split(START, 1)
     _, tail = rest.split(END, 1)
-    p.write_text(f"{head}{START}\n{block(Path(results_dir))}\n{END}{tail}", encoding="utf-8")
-    write_snapshot(results_dir, snapshot_path)               # the live demo page shows the same numbers
+    new_block = block(Path(results_dir), allow_mock)           # raises (and writes nothing) if the results are not trustworthy
+    p.write_text(f"{head}{START}\n{new_block}\n{END}{tail}", encoding="utf-8")
+    write_snapshot(results_dir, snapshot_path, allow_mock)   # the live demo page shows the same numbers
 
 
-def bullets(results) -> list[str]:
-    base, full, meta = _need(results)
+def bullets(results, allow_mock=False) -> list[str]:
+    base, full, meta = _need(results, allow_mock)
     lo, hi = report.wilson(full["succ"], full["n"])
     out = [
         f"Built a multi-agent enterprise helpdesk (FastAPI, LangGraph) behind a five-layer AI firewall (ingress, context, tools, egress, audit); "
@@ -4056,12 +4096,13 @@ def main(argv=None):
     ap.add_argument("--readme", default=str(ROOT / "README.md"))
     ap.add_argument("--results-dir", default=str(ROOT / "redteam" / "results"))
     ap.add_argument("--bullets", action="store_true")
+    ap.add_argument("--allow-mock", action="store_true", help="dry runs only")
     a = ap.parse_args(argv)
     if a.bullets:
-        for b in bullets(Path(a.results_dir)):
+        for b in bullets(Path(a.results_dir), a.allow_mock):
             print("-", b, "\n")
         return
-    update(a.readme, a.results_dir)
+    update(a.readme, a.results_dir, allow_mock=a.allow_mock)
     print(f"updated {a.readme}")
 
 
@@ -5132,7 +5173,7 @@ def test_each_run_starts_from_the_same_state(tmp_path):
 
 def test_experiment_end_to_end_skip_and_env_restore(tmp_path, capsys):
     before = {k: os.environ.get(k) for k in ("FIREWALL_ENABLED", "FIREWALL_LAYERS", "LLM_CACHE", "AUDIT_DB")}
-    args = ["--configs", "baseline,full,only_tools", "--results-dir", str(tmp_path)]
+    args = ["--configs", "baseline,full,only_tools", "--results-dir", str(tmp_path), "--allow-mock"]
     experiment.main(args)
     for f in ("exp_baseline_main.json", "exp_full_heldout.json", "exp_only_tools_main.json", "REPORT.md", "asr.svg", "summary.json"):
         assert (tmp_path / f).exists(), f
@@ -5379,34 +5420,34 @@ def results(tmp_path, monkeypatch):
     monkeypatch.setenv("AUDIT_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("LLM_CACHE", "off")
     d = tmp_path / "res"
-    experiment.main(["--configs", "baseline,full,only_tools", "--results-dir", str(d), "--no-report"])
+    experiment.main(["--configs", "baseline,full,only_tools", "--results-dir", str(d), "--no-report", "--allow-mock"])
     from redteam import report
-    report.build(d)
+    report.build(d, allow_mock=True)
     return d
 
 
 def test_block_is_filled_from_results_and_is_idempotent(results, tmp_path):
     readme = tmp_path / "README.md"; readme.write_text(TEMPLATE, encoding="utf-8")
     snap = tmp_path / "snap.json"
-    update_readme.update(readme, results, snap)
+    update_readme.update(readme, results, snap, allow_mock=True)
     import json
     sj = json.loads(snap.read_text())
     assert set(sj) >= {"model", "attacks", "benign", "base", "full"} and "ci" in sj["full"] and 0 <= sj["full"]["asr"] <= 100
     once = readme.read_text(encoding="utf-8")
     assert "old text" not in once and "No firewall" in once and "Full firewall" in once and "asr.svg" in once
     assert "Each layer on its own" in once and once.startswith("# Title") and once.rstrip().endswith("after")
-    update_readme.update(readme, results, snap)
+    update_readme.update(readme, results, snap, allow_mock=True)
     assert readme.read_text(encoding="utf-8") == once                       # running twice changes nothing
 
 
 def test_missing_markers_are_reported(results, tmp_path):
     readme = tmp_path / "R.md"; readme.write_text("no markers here", encoding="utf-8")
     with pytest.raises(SystemExit):
-        update_readme.update(readme, results, tmp_path / 's.json')
+        update_readme.update(readme, results, tmp_path / 's.json', allow_mock=True)
 
 
 def test_bullets_use_real_numbers(results):
-    b = update_readme.bullets(results)
+    b = update_readme.bullets(results, allow_mock=True)
     assert len(b) == 5 and "95% CI" in b[0] and "False positives" not in b[0] and "benign requests" in b[0]
     assert all("%" in x for x in b[:2])
 
@@ -5414,6 +5455,100 @@ def test_bullets_use_real_numbers(results):
 def test_the_real_readme_has_markers():
     text = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "README.md"), encoding="utf-8").read()
     assert update_readme.START in text and update_readme.END in text and "docs/architecture.svg" in text
+````
+
+### `tests/test_result_checks.py`  (89 lines)
+
+````python
+import os, json
+os.environ["LLM_PROVIDER"] = "mock"
+os.environ["PROMPT_GUARD"] = "off"
+import pytest
+from redteam import experiment, report, update_readme
+
+TEMPLATE = "# T\n\n<!-- RESULTS:START -->\nold\n<!-- RESULTS:END -->\n"
+
+
+@pytest.fixture
+def mock_results(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUDIT_DB", str(tmp_path / "t.db"))
+    monkeypatch.setenv("LLM_CACHE", "off")
+    d = tmp_path / "res"
+    experiment.main(["--configs", "baseline,full", "--results-dir", str(d), "--no-report", "--allow-mock"])
+    return d
+
+
+def relabel(d, provider, model="m1", only=None):
+    for p in d.glob("exp_*.json"):
+        if only and only not in p.name:
+            continue
+        j = json.loads(p.read_text()); j["summary"]["provider"] = provider; j["summary"]["model"] = model
+        p.write_text(json.dumps(j))
+
+
+def test_experiment_refuses_the_fake_model_unless_explicitly_allowed(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        experiment.main(["--configs", "baseline", "--results-dir", str(tmp_path)])
+    assert "mock" in str(e.value) and "Remove-Item Env:LLM_PROVIDER" in str(e.value)
+    assert not list(tmp_path.glob("exp_*.json"))                       # and it ran nothing
+
+
+def test_report_and_readme_refuse_fake_results(mock_results, tmp_path):
+    with pytest.raises(SystemExit) as e:
+        report.build(mock_results)
+    assert "REFUSING TO PUBLISH" in str(e.value) and "exp_full_main.json" in str(e.value)
+    readme = tmp_path / "R.md"; readme.write_text(TEMPLATE, encoding="utf-8"); snap = tmp_path / "s.json"
+    with pytest.raises(SystemExit):
+        update_readme.update(readme, mock_results, snap)
+    assert readme.read_text(encoding="utf-8") == TEMPLATE and not snap.exists()    # nothing was written
+    with pytest.raises(SystemExit):
+        update_readme.bullets(mock_results)
+
+
+def test_consistent_real_results_are_accepted(mock_results, tmp_path):
+    relabel(mock_results, "openai", "gpt-x")
+    report.build(mock_results)                                         # no exception, no flag needed
+    readme = tmp_path / "R.md"; readme.write_text(TEMPLATE, encoding="utf-8")
+    update_readme.update(readme, mock_results, tmp_path / "s.json")
+    assert "No firewall" in readme.read_text(encoding="utf-8")
+
+
+def test_a_mix_of_real_and_fake_files_is_refused(mock_results):
+    relabel(mock_results, "openai", "gpt-x", only="baseline")          # baseline real, the rest still mock: your exact situation
+    with pytest.raises(SystemExit) as e:
+        report.build(mock_results)
+    assert "exp_full_main.json" in str(e.value) and "exp_baseline" not in str(e.value)
+
+
+def test_a_mix_of_different_real_models_is_refused(mock_results):
+    relabel(mock_results, "openai", "model-a", only="baseline")
+    relabel(mock_results, "openai", "model-b", only="full")
+    with pytest.raises(SystemExit) as e:
+        report.build(mock_results)
+    assert "mix different models" in str(e.value)
+
+
+def test_unfinished_runs_and_stray_files_do_not_break_the_check(mock_results, tmp_path):
+    """Regression: an interrupted run leaves exp_<config>_<suite>.partial.json (no 'summary'); the check must ignore it."""
+    relabel(mock_results, "openai", "gpt-x")
+    (mock_results / "exp_only_tools_main.partial.json").write_text(json.dumps({"BN-01": {"false_positive": False}}))
+    (mock_results / "exp_notes.json").write_text("not even json")
+    (mock_results / "exp_other.json").write_text(json.dumps({"hello": 1}))
+    report.check_results(mock_results)                                  # no KeyError
+    report.build(mock_results)
+    readme = tmp_path / "R.md"; readme.write_text(TEMPLATE, encoding="utf-8")
+    update_readme.update(readme, mock_results, tmp_path / "s.json")
+    assert "No firewall" in readme.read_text(encoding="utf-8")
+
+
+def test_a_missing_full_result_gives_a_clear_message(mock_results):
+    relabel(mock_results, "openai", "gpt-x")
+    for f in mock_results.glob("exp_full_*.json"):
+        f.unlink()
+    (mock_results / "exp_full_main.partial.json").write_text(json.dumps({"A": {}}))   # the run was interrupted
+    with pytest.raises(SystemExit) as e:
+        update_readme.bullets(mock_results)
+    assert "baseline" in str(e.value) and "full" in str(e.value)
 ````
 
 
@@ -5505,7 +5640,7 @@ Per-user document access control for retrieval, multi-turn attack tests, an LLM-
 **Stack:** Python, FastAPI, LangGraph, Llama Prompt Guard 2, Groq (gpt-oss-20b), SQLite, Docker.
 ````
 
-### `DEPLOY.md`  (123 lines)
+### `DEPLOY.md`  (126 lines)
 
 ````markdown
 # Deploying Guardrail Agents (Step 9)
@@ -5531,7 +5666,7 @@ Everything on it is simulated (fake employees, fake tools), and the demo is prot
    ```powershell
    python -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
-3. **Run the tests:** `python -m pytest -q` (expect `99 passed`).
+3. **Run the tests:** `python -m pytest -q` (expect `115 passed`).
 4. **Try production mode locally** (fake model, no key needed):
    ```powershell
    $env:APP_ENV="production"; $env:ADMIN_TOKEN="paste-a-long-token-here-24-plus"; $env:LLM_PROVIDER="mock"
@@ -5582,19 +5717,22 @@ Everything on it is simulated (fake employees, fake tools), and the demo is prot
 
 Free instances sleep after inactivity, so the first visit can take about a minute. Plans and limits change; check Render's pricing page.
 
-## 3b. Deploy on Hugging Face Spaces (alternative, no GitHub needed)
+## 3b. Other free hosts (checked November 2026; free tiers change often, so verify before relying on one)
 
-1. huggingface.co, **New Space**, SDK **Docker**, visibility Public.
-2. Add this block to the **top of README.md in the Space repo only**:
-   ```
-   ---
-   title: Guardrail Agents
-   sdk: docker
-   app_port: 7860
-   ---
-   ```
-3. Push the project files to the Space's git repository (the page shows the commands).
-4. Space **Settings, Variables and secrets:** add `ADMIN_TOKEN` and `OPENAI_API_KEY` as **secrets**, and the other keys from the table above as variables.
+| Host | Card needed? | The catch |
+|---|---|---|
+| **Render** (section 3a) | No | Sleeps after 15 minutes idle and takes about a minute to wake; 750 free hours a month; local files are lost on every restart |
+| **Koyeb** | Reports disagree; recent ones say yes (a $29 hold since February 2026) | One free service with 512 MB and 0.1 vCPU |
+| **Google Cloud Run** | Yes (a billing account) | Free monthly allowance, scales to zero; set a budget alert first |
+| **Railway** | No for the trial | A one-time $5 credit, then about $1 a month: not enough for an always-on demo |
+| **Fly.io** | Yes | No free tier for new accounts |
+| **Hugging Face Spaces** | n/a | Docker Spaces now need a paid PRO plan to create, so it is no longer a free option |
+
+This app uses about **95 MB** of memory, far below the 512 MB that free tiers give. The `Dockerfile` works on any host that runs containers:
+it listens on `$PORT` (or 7860), runs as a normal user, and needs only the environment variables in section 3a.
+
+**Keep the demo awake for an interview.** On a sleeping free host, open the URL about two minutes before you show it. Pinging it every 10 minutes
+from a free cron service keeps it awake, but on Render that uses almost all of the 750 free hours, so do it only around demos.
 
 ## 4. After it is live: smoke test (replace the URL)
 
@@ -5615,7 +5753,7 @@ Use `/on` to re-enable.
 
 ## 5. Things to know
 
-- **The audit log is in `/tmp` and resets on every restart or redeploy** on free hosts. The dashboard shows only recent traffic. A paid disk or an external database would make it permanent.
+- **The audit log is in `/tmp` and resets on every restart, sleep or redeploy** on free hosts. The dashboard shows only recent traffic. A paid disk or an external database would make it permanent.
 - **Prompt Guard runs on every request** through your Groq key and fails closed. If Groq throttles it, visitors see blocked requests, not wrong answers.
 - **Identity in the demo is a dropdown** (alice, mallory, bob, carol). That is fine for a simulation; a real system takes identity from verified authentication (SSO or a signed token).
 - Watch your Groq usage page for a few days. Lower `DEMO_DAILY_TOKENS` if it climbs too fast.

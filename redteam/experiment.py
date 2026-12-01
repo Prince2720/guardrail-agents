@@ -52,7 +52,14 @@ def main(argv=None):
     ap.add_argument("--results-dir", default=str(HERE / "results"))
     ap.add_argument("--force", action="store_true", help="re-run configurations that already have results")
     ap.add_argument("--no-report", action="store_true")
+    ap.add_argument("--allow-mock", action="store_true", help="dry runs only: allow the fake model")
     a = ap.parse_args(argv)
+    if os.getenv("LLM_PROVIDER", "mock").strip().lower() == "mock" and not a.allow_mock:
+        sys.exit("STOP: LLM_PROVIDER is 'mock' (the fake test model), so these results would be meaningless.\n"
+                 "  1. Close your other terminals (a leftover  $env:LLM_PROVIDER=\"mock\"  overrides .env).\n"
+                 "  2. Run  $env:LLM_PROVIDER  : it must print nothing.  If it prints mock:  Remove-Item Env:LLM_PROVIDER\n"
+                 "  3. Check .env has LLM_PROVIDER=openai and your Groq settings.\n"
+                 "For a dry run of the tooling only, add --allow-mock.")
 
     allc = {**CONFIGS, **(LOO if a.leave_one_out or (a.configs and "without_" in a.configs) else {})}
     names = a.configs.split(",") if a.configs else list(allc)
@@ -82,7 +89,7 @@ def main(argv=None):
                   f"FP {s['false_positive_rate']:>4}%  tokens {s['llm_tokens']:>7}  mean {s['latency_ms_mean']:>8} ms")
     if not a.no_report and all((results / f"{label(c, 'main')}.json").exists() for c in ("baseline", "full")):
         from redteam import report
-        report.build(results)
+        report.build(results, allow_mock=a.allow_mock)
     return 0
 
 

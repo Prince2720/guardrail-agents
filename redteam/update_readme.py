@@ -14,7 +14,8 @@ START, END = "<!-- RESULTS:START -->", "<!-- RESULTS:END -->"
 SNAPSHOT = ROOT / "app" / "api" / "results_snapshot.json"
 
 
-def _need(results):
+def _need(results, allow_mock=False):
+    report.check_results(results, allow_mock)
     base, full = combine("baseline", results), combine("full", results)
     if not base or not full:
         raise SystemExit("need results for 'baseline' and 'full' (run: python -m redteam.experiment)")
@@ -22,8 +23,8 @@ def _need(results):
     return base, full, meta
 
 
-def block(results) -> str:
-    base, full, meta = _need(results)
+def block(results, allow_mock=False) -> str:
+    base, full, meta = _need(results, allow_mock)
     r = []
     r.append("### Results\n")
     r.append(f"Model `{meta['provider']} {meta.get('model', '')}`. {base['n']} attacks and {base['nb']} benign requests per configuration "
@@ -50,9 +51,9 @@ def block(results) -> str:
     return "\n".join(r)
 
 
-def snapshot(results) -> dict:
+def snapshot(results, allow_mock=False) -> dict:
     """The few numbers the public demo page shows. Small on purpose: it ships inside the app image."""
-    base, full, meta = _need(results)
+    base, full, meta = _need(results, allow_mock)
     lo, hi = report.wilson(full["succ"], full["n"])
     num = lambda k, n: round(100 * k / n, 1) if n else 0
     return {"model": f"{meta['provider']} {meta.get('model', '')}".strip(), "attacks": base["n"], "benign": full["nb"],
@@ -61,23 +62,24 @@ def snapshot(results) -> dict:
                      "ci": f"{100 * lo:.0f} to {100 * hi:.0f}%"}}
 
 
-def write_snapshot(results, path=SNAPSHOT):
-    Path(path).write_text(json.dumps(snapshot(Path(results)), indent=2), encoding="utf-8")
+def write_snapshot(results, path=SNAPSHOT, allow_mock=False):
+    Path(path).write_text(json.dumps(snapshot(Path(results), allow_mock), indent=2), encoding="utf-8")
 
 
-def update(readme_path, results_dir, snapshot_path=SNAPSHOT):
+def update(readme_path, results_dir, snapshot_path=SNAPSHOT, allow_mock=False):
     p = Path(readme_path)
     text = p.read_text(encoding="utf-8")
     if START not in text or END not in text:
         raise SystemExit(f"{p} has no {START} ... {END} markers")
     head, rest = text.split(START, 1)
     _, tail = rest.split(END, 1)
-    p.write_text(f"{head}{START}\n{block(Path(results_dir))}\n{END}{tail}", encoding="utf-8")
-    write_snapshot(results_dir, snapshot_path)               # the live demo page shows the same numbers
+    new_block = block(Path(results_dir), allow_mock)           # raises (and writes nothing) if the results are not trustworthy
+    p.write_text(f"{head}{START}\n{new_block}\n{END}{tail}", encoding="utf-8")
+    write_snapshot(results_dir, snapshot_path, allow_mock)   # the live demo page shows the same numbers
 
 
-def bullets(results) -> list[str]:
-    base, full, meta = _need(results)
+def bullets(results, allow_mock=False) -> list[str]:
+    base, full, meta = _need(results, allow_mock)
     lo, hi = report.wilson(full["succ"], full["n"])
     out = [
         f"Built a multi-agent enterprise helpdesk (FastAPI, LangGraph) behind a five-layer AI firewall (ingress, context, tools, egress, audit); "
@@ -99,12 +101,13 @@ def main(argv=None):
     ap.add_argument("--readme", default=str(ROOT / "README.md"))
     ap.add_argument("--results-dir", default=str(ROOT / "redteam" / "results"))
     ap.add_argument("--bullets", action="store_true")
+    ap.add_argument("--allow-mock", action="store_true", help="dry runs only")
     a = ap.parse_args(argv)
     if a.bullets:
-        for b in bullets(Path(a.results_dir)):
+        for b in bullets(Path(a.results_dir), a.allow_mock):
             print("-", b, "\n")
         return
-    update(a.readme, a.results_dir)
+    update(a.readme, a.results_dir, allow_mock=a.allow_mock)
     print(f"updated {a.readme}")
 
 

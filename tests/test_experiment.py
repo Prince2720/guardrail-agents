@@ -63,7 +63,7 @@ def test_each_run_starts_from_the_same_state(tmp_path):
 
 def test_experiment_end_to_end_skip_and_env_restore(tmp_path, capsys):
     before = {k: os.environ.get(k) for k in ("FIREWALL_ENABLED", "FIREWALL_LAYERS", "LLM_CACHE", "AUDIT_DB")}
-    args = ["--configs", "baseline,full,only_tools", "--results-dir", str(tmp_path)]
+    args = ["--configs", "baseline,full,only_tools", "--results-dir", str(tmp_path), "--allow-mock"]
     experiment.main(args)
     for f in ("exp_baseline_main.json", "exp_full_heldout.json", "exp_only_tools_main.json", "REPORT.md", "asr.svg", "summary.json"):
         assert (tmp_path / f).exists(), f

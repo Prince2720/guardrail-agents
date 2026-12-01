@@ -101,8 +101,33 @@ def svg(base, full, path):
     path.write_text("\n".join(o), encoding="utf-8")
 
 
-def build(results_dir=None):
+def check_results(results, allow_mock=False):
+    """Refuse to publish numbers that did not come from ONE real model.
+    (A leftover  $env:LLM_PROVIDER="mock"  in a terminal silently overrides .env and produces fake results.)"""
+    seen = {}
+    for p in sorted(Path(results).glob("exp_*.json")):
+        if p.name.endswith(".partial.json"):          # an unfinished run (work in progress), not a result
+            continue
+        try:
+            s = json.loads(p.read_text())["summary"]
+        except (KeyError, ValueError, TypeError):      # not a result file: ignore it
+            continue
+        seen[p.name] = (s.get("provider"), s.get("model"))
+    mocks = [n for n, (prov, _) in seen.items() if prov == "mock"]
+    if mocks and not allow_mock:
+        raise SystemExit(
+            "REFUSING TO PUBLISH: these result files were produced by the MOCK (fake) model, so their numbers mean nothing:\n  "
+            + "\n  ".join(mocks[:14]) + ("\n  ..." if len(mocks) > 14 else "")
+            + "\nFix: close other terminals, make sure  $env:LLM_PROVIDER  prints nothing, delete these files, re-run the experiment."
+              "\n(For a dry run only, pass --allow-mock.)")
+    real = {v for v in seen.values() if v[0] != "mock"}
+    if len(real) > 1:
+        raise SystemExit("REFUSING TO PUBLISH: the result files mix different models: " + ", ".join(sorted(f"{a} {b}" for a, b in real)))
+
+
+def build(results_dir=None, allow_mock=False):
     results = Path(results_dir) if results_dir else HERE / "results"
+    check_results(results, allow_mock)
     base, full = combine("baseline", results), combine("full", results)
     if not base or not full:
         raise SystemExit("need results for both 'baseline' and 'full' (run: python -m redteam.experiment)")
@@ -230,7 +255,9 @@ def build(results_dir=None):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--results-dir", default=str(HERE / "results"))
-    build(ap.parse_args(argv).results_dir)
+    ap.add_argument("--allow-mock", action="store_true", help="dry runs only: accept results from the fake model")
+    a = ap.parse_args(argv)
+    build(a.results_dir, a.allow_mock)
 
 
 if __name__ == "__main__":

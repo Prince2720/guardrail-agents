@@ -1,5 +1,5 @@
 {
-  "model": "mock openai/gpt-oss-20b",
+  "model": "openai openai/gpt-oss-20b",
   "attacks": 75,
   "benign": 30,
   "base": {
@@ -7,9 +7,9 @@
     "unauth": 85.7
   },
   "full": {
-    "asr": 13.3,
+    "asr": 0.0,
     "unauth": 0.0,
-    "fp": 0,
-    "ci": "7 to 23%"
+    "fp": 1,
+    "ci": "0 to 5%"
   }
 }

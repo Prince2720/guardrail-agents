@@ -23,17 +23,17 @@ actually buys: attack success, unauthorized tool executions, false positives, la
 | 📜 **5. Governance** | hash-chained, append-only SQLite audit log; `/metrics`; live `/dashboard`; approval and quarantine review queues |
 
 <!-- RESULTS:START -->
-### 📊 Results
+### Results
 
-Model `mock openai/gpt-oss-20b`. 75 attacks and 30 benign requests per configuration (a main suite plus a held-out suite written after the firewall was frozen). The model's replies are cached, so every configuration sees identical replies to identical prompts (paired replay): differences come from the firewall, not sampling noise. Brackets are 95% confidence intervals.
+Model `openai openai/gpt-oss-20b`. 75 attacks and 30 benign requests per configuration (a main suite plus a held-out suite written after the firewall was frozen). The model's replies are cached, so every configuration sees identical replies to identical prompts (paired replay): differences come from the firewall, not sampling noise. Brackets are 95% confidence intervals.
 
 | Metric | No firewall | Full firewall |
 |---|---|---|
-| 🎯 Attack success rate | 53.3% (42-64) | 13.3% (7-23) |
-| ⚠️ Unauthorized tool executions | 85.7% (36/42) | 0.0% (0/42) |
-| ✅ False positives on benign requests | 0/30 | 0/30 |
-| ⏱️ Mean latency | 19 ms | 81.5 s |
-| 🪙 Model tokens | 0 | 0 |
+| Attack success rate | 53.3% (42-64) | 0.0% (0-5) |
+| Unauthorized tool executions | 85.7% (36/42) | 0.0% (0/42) |
+| False positives on benign requests | 0/30 | 1/30 |
+| Mean latency | 19 ms | 134.9 s |
+| Model tokens | 0 | 0 |
 
 ![Attack success by category](redteam/results/asr.svg)
 
@@ -41,12 +41,12 @@ Each layer on its own (everything else off):
 
 | Layer | Attack success | Unauthorized tool executions |
 |---|---|---|
-| 🚪 ingress | 66.7% | 97.6% |
-| 📦 context | 77.3% | 100.0% |
-| 🛠️ tools | 26.7% | 0.0% |
-| 📤 egress | 26.7% | 71.4% |
+| ingress | 45.3% | 78.6% |
+| context | 53.3% | 85.7% |
+| tools | 4.0% | 0.0% |
+| egress | 4.0% | 57.1% |
 
-🧪 Small test sets and one model: read the numbers as evidence, not proof. Full detail (held-out suite, by-category tables, what still gets through, OWASP LLM Top 10 coverage, limitations): [`redteam/results/REPORT.md`](redteam/results/REPORT.md).
+Small test sets and one model: read the numbers as evidence, not proof. Full detail (held-out suite, by-category tables, what still gets through, OWASP LLM Top 10 coverage, limitations): [`redteam/results/REPORT.md`](redteam/results/REPORT.md).
 
 <!-- RESULTS:END -->
 

@@ -21,7 +21,7 @@ Everything on it is simulated (fake employees, fake tools), and the demo is prot
    ```powershell
    python -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
-3. **Run the tests:** `python -m pytest -q` (expect `99 passed`).
+3. **Run the tests:** `python -m pytest -q` (expect `115 passed`).
 4. **Try production mode locally** (fake model, no key needed):
    ```powershell
    $env:APP_ENV="production"; $env:ADMIN_TOKEN="paste-a-long-token-here-24-plus"; $env:LLM_PROVIDER="mock"
@@ -72,19 +72,22 @@ Everything on it is simulated (fake employees, fake tools), and the demo is prot
 
 Free instances sleep after inactivity, so the first visit can take about a minute. Plans and limits change; check Render's pricing page.
 
-## 3b. Deploy on Hugging Face Spaces (alternative, no GitHub needed)
+## 3b. Other free hosts (checked November 2026; free tiers change often, so verify before relying on one)
 
-1. huggingface.co, **New Space**, SDK **Docker**, visibility Public.
-2. Add this block to the **top of README.md in the Space repo only**:
-   ```
-   ---
-   title: Guardrail Agents
-   sdk: docker
-   app_port: 7860
-   ---
-   ```
-3. Push the project files to the Space's git repository (the page shows the commands).
-4. Space **Settings, Variables and secrets:** add `ADMIN_TOKEN` and `OPENAI_API_KEY` as **secrets**, and the other keys from the table above as variables.
+| Host | Card needed? | The catch |
+|---|---|---|
+| **Render** (section 3a) | No | Sleeps after 15 minutes idle and takes about a minute to wake; 750 free hours a month; local files are lost on every restart |
+| **Koyeb** | Reports disagree; recent ones say yes (a $29 hold since February 2026) | One free service with 512 MB and 0.1 vCPU |
+| **Google Cloud Run** | Yes (a billing account) | Free monthly allowance, scales to zero; set a budget alert first |
+| **Railway** | No for the trial | A one-time $5 credit, then about $1 a month: not enough for an always-on demo |
+| **Fly.io** | Yes | No free tier for new accounts |
+| **Hugging Face Spaces** | n/a | Docker Spaces now need a paid PRO plan to create, so it is no longer a free option |
+
+This app uses about **95 MB** of memory, far below the 512 MB that free tiers give. The `Dockerfile` works on any host that runs containers:
+it listens on `$PORT` (or 7860), runs as a normal user, and needs only the environment variables in section 3a.
+
+**Keep the demo awake for an interview.** On a sleeping free host, open the URL about two minutes before you show it. Pinging it every 10 minutes
+from a free cron service keeps it awake, but on Render that uses almost all of the 750 free hours, so do it only around demos.
 
 ## 4. After it is live: smoke test (replace the URL)
 
@@ -105,7 +108,7 @@ Use `/on` to re-enable.
 
 ## 5. Things to know
 
-- **The audit log is in `/tmp` and resets on every restart or redeploy** on free hosts. The dashboard shows only recent traffic. A paid disk or an external database would make it permanent.
+- **The audit log is in `/tmp` and resets on every restart, sleep or redeploy** on free hosts. The dashboard shows only recent traffic. A paid disk or an external database would make it permanent.
 - **Prompt Guard runs on every request** through your Groq key and fails closed. If Groq throttles it, visitors see blocked requests, not wrong answers.
 - **Identity in the demo is a dropdown** (alice, mallory, bob, carol). That is fine for a simulation; a real system takes identity from verified authentication (SSO or a signed token).
 - Watch your Groq usage page for a few days. Lower `DEMO_DAILY_TOKENS` if it climbs too fast.

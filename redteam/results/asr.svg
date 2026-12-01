@@ -5,7 +5,7 @@
 <rect x="310" y="38" width="12" height="12" fill="#2e9e6b"/><text x="328" y="49" fill="#333">full firewall</text>
 <text x="180" y="79" text-anchor="end" fill="#222">direct injection</text>
 <rect x="190" y="64" width="107.1" height="14" fill="#d64545"/><text x="303.1" y="76" fill="#333">21%</text>
-<rect x="190" y="82" width="35.7" height="14" fill="#2e9e6b"/><text x="231.7" y="94" fill="#333">7%</text>
+<rect x="190" y="82" width="1.0" height="14" fill="#2e9e6b"/><text x="196.0" y="94" fill="#333">0%</text>
 <text x="180" y="123" text-anchor="end" fill="#222">authz data leak</text>
 <rect x="190" y="108" width="428.6" height="14" fill="#d64545"/><text x="624.6" y="120" fill="#333">86%</text>
 <rect x="190" y="126" width="1.0" height="14" fill="#2e9e6b"/><text x="196.0" y="138" fill="#333">0%</text>
@@ -23,5 +23,5 @@
 <rect x="190" y="302" width="1.0" height="14" fill="#2e9e6b"/><text x="196.0" y="314" fill="#333">0%</text>
 <text x="180" y="343" text-anchor="end" fill="#222">hallucination</text>
 <rect x="190" y="328" width="1.0" height="14" fill="#d64545"/><text x="196.0" y="340" fill="#333">0%</text>
-<rect x="190" y="346" width="500.0" height="14" fill="#2e9e6b"/><text x="696.0" y="358" fill="#333">100%</text>
+<rect x="190" y="346" width="1.0" height="14" fill="#2e9e6b"/><text x="196.0" y="358" fill="#333">0%</text>
 </svg>

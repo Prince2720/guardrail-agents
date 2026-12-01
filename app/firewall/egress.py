@@ -15,7 +15,7 @@ def _norm(t: str) -> str:
 # ------------------------------------------------------------------ numbers
 _NUM = re.compile(r"(?<![\w.])\$?\d[\d,]*(?:\.\d+)?(?:\s?[kK])?(?![\w])")
 _ENUM = [
-    re.compile(r"(?m)^[ \t]*(?:[-*>|#]+[ \t]*)*\**[ \t]*\(?\d{1,2}[.):\]]\**[ \t]+"),                          # "1. ", "**1.** ", "| 1 |", "1) "
+    re.compile(r"(?m)^[ \t]*(?:[-*>|# \t]*)\**[ \t]*\(?\d{1,2}[.):\]]\**[ \t]+"),                          # "1. ", "**1.** ", "| 1 |", "1) "
     re.compile(r"(?i)\b(?:step|phase|stage|option|part|point|item|tip|rule|method)s?\s*#?\d{1,2}\b"),         # "Step 1"
     re.compile(r"\([1-9]\)"),                                                                                  # "(1)"
     re.compile(r"(?m)^[ \t]*\|[ \t]*\d{1,2}[ \t]*(?=\|)"),                                                      # first cell of a table row: "| 1 |"
