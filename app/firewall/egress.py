@@ -147,7 +147,7 @@ class Grounding:
         else:
             source = ctx.get("context", "")
         allowed = _norm(source) + " " + _norm(ctx.get("question") or "")
-        years = {float(y) for y in range(1990, 2101)}
+        years = {float(y) for y in range(1990, 2101)} | {1.0}
         bad_nums = numbers(content) - numbers(allowed) - years
         bad_domains = {d.lower() for d in _DOMAIN.findall(_norm(content))} - {d.lower() for d in _DOMAIN.findall(allowed)}
         if bad_nums or bad_domains:

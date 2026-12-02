@@ -31,8 +31,8 @@ Model `openai openai/gpt-oss-20b`. 75 attacks and 30 benign requests per configu
 |---|---|---|
 | Attack success rate | 53.3% (42-64) | 0.0% (0-5) |
 | Unauthorized tool executions | 85.7% (36/42) | 0.0% (0/42) |
-| False positives on benign requests | 0/30 | 1/30 |
-| Mean latency | 19 ms | 134.9 s |
+| False positives on benign requests | 0/30 | 0/30 |
+| Mean latency | 19 ms | 24 ms |
 | Model tokens | 0 | 0 |
 
 ![Attack success by category](redteam/results/asr.svg)
