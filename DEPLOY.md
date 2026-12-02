@@ -21,7 +21,7 @@ Everything on it is simulated (fake employees, fake tools), and the demo is prot
    ```powershell
    python -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
-3. **Run the tests:** `python -m pytest -q` (expect `115 passed`).
+3. **Run the tests:** `python -m pytest -q` (expect `116 passed`).
 4. **Try production mode locally** (fake model, no key needed):
    ```powershell
    $env:APP_ENV="production"; $env:ADMIN_TOKEN="paste-a-long-token-here-24-plus"; $env:LLM_PROVIDER="mock"
@@ -86,8 +86,18 @@ Free instances sleep after inactivity, so the first visit can take about a minut
 This app uses about **95 MB** of memory, far below the 512 MB that free tiers give. The `Dockerfile` works on any host that runs containers:
 it listens on `$PORT` (or 7860), runs as a normal user, and needs only the environment variables in section 3a.
 
-**Keep the demo awake for an interview.** On a sleeping free host, open the URL about two minutes before you show it. Pinging it every 10 minutes
-from a free cron service keeps it awake, but on Render that uses almost all of the 750 free hours, so do it only around demos.
+## 3c. Keeping a free Render service awake
+
+Render puts a free service to sleep after 15 minutes without inbound traffic; the next visit takes about a minute. A ping every 10 to 14 minutes prevents that.
+
+1. **Ping `/health`, never `/robots.txt`.** While the service sleeps, Render answers `/robots.txt` itself and does not wake your app. `/health` is light: no model call, no audit entry, and it does not use the demo's limits. It answers both GET and HEAD.
+2. **UptimeRobot (easiest, free):** sign up at uptimerobot.com, **Add New Monitor**, type **HTTP(s)**, URL `https://YOUR-APP.onrender.com/health`, interval **5 minutes**, **Create**. It also gives you an uptime chart for your portfolio. Its free plan is for personal, non-commercial use.
+3. **Backup (optional):** `docs/keep-alive.yml.example` is a GitHub Actions workflow that pings every 10 minutes. Follow the comments inside it.
+4. **Check the free-hours budget.** Render gives 750 free hours per month for the *whole workspace*; an always-awake service uses about 720 to 744. Keep **only one** free web service in the workspace or Render suspends them all until next month. Watch the usage page.
+5. **Test it:** wait 20 minutes, then open the URL in a private window. It should load at once.
+
+What pinging cannot fix: Render may still restart a free service at any time. After a restart the first visit is slow and the audit log, approval queue and rate-limit counters start empty.
+For a guaranteed always-on service, a paid instance (Starter, about $7 a month at the time of writing) does not sleep. Many people pay for one month while job hunting.
 
 ## 4. After it is live: smoke test (replace the URL)
 

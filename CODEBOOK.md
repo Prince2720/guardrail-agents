@@ -2,7 +2,7 @@
 
 **Enterprise AI agent system with a built-in AI firewall.**
 Everything in this book was built and tested. The source in Appendix A is the exact final code
-(115 automated tests pass on it). Use it to rebuild the project on a new laptop, then work through
+(116 automated tests pass on it). Use it to rebuild the project on a new laptop, then work through
 Steps 1 to 10 to understand, measure, deploy and present it.
 
 ## Contents
@@ -149,7 +149,7 @@ WEBHOOK_SECRET=
 python -m pytest -q
 ```
 
-Expected: **`115 passed`**. Per file:
+Expected: **`116 passed`**. Per file:
 
 | Test file | Tests | Covers |
 |---|---|---|
@@ -529,7 +529,7 @@ python -m pytest -q
 $env:LLM_PROVIDER="mock"; uvicorn app.api.main:app --reload
 ```
 
-**Expect:** `115 passed`. Open **http://localhost:8000/dashboard**. In a second terminal, send a mix of requests:
+**Expect:** `116 passed`. Open **http://localhost:8000/dashboard**. In a second terminal, send a mix of requests:
 
 ```powershell
 $u="http://localhost:8000/webhook/chat"
@@ -3028,7 +3028,7 @@ def _demo_run(persona: str, message: str, firewall_on: bool) -> dict:
 
 
 # ---------------------------------------------------------------- endpoints
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])      # HEAD too: many uptime monitors use it
 def health():
     return {"ok": True}
 
@@ -5195,7 +5195,7 @@ def test_unknown_configuration_is_rejected(tmp_path):
         experiment.main(["--configs", "nonsense", "--results-dir", str(tmp_path)])
 ````
 
-### `tests/test_demo.py`  (203 lines)
+### `tests/test_demo.py`  (212 lines)
 
 ````python
 import os, json
@@ -5401,6 +5401,15 @@ def test_pages_load_nothing_from_other_sites():
         assert "http://" not in html and "https://" not in html, path     # no CDN, web fonts or trackers
         assert "<script src" not in html and "<link" not in html, path
     assert "Same attack, two systems" in c.get("/").text and "Live dashboard" in c.get("/dashboard").text
+
+
+def test_health_answers_head_and_get_and_is_cheap():
+    """Uptime monitors (and keep-alive pings) often use HEAD. The endpoint must answer both, touch no model, and write no audit event."""
+    from app.audit import log
+    before = len(log.all_events())
+    assert c.get("/health").json() == {"ok": True}
+    assert c.head("/health").status_code == 200
+    assert len(log.all_events()) == before            # pings never pollute the audit log or the dashboard
 ````
 
 ### `tests/test_readme.py`  (49 lines)
@@ -5640,7 +5649,7 @@ Per-user document access control for retrieval, multi-turn attack tests, an LLM-
 **Stack:** Python, FastAPI, LangGraph, Llama Prompt Guard 2, Groq (gpt-oss-20b), SQLite, Docker.
 ````
 
-### `DEPLOY.md`  (126 lines)
+### `DEPLOY.md`  (136 lines)
 
 ````markdown
 # Deploying Guardrail Agents (Step 9)
@@ -5666,7 +5675,7 @@ Everything on it is simulated (fake employees, fake tools), and the demo is prot
    ```powershell
    python -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
-3. **Run the tests:** `python -m pytest -q` (expect `115 passed`).
+3. **Run the tests:** `python -m pytest -q` (expect `116 passed`).
 4. **Try production mode locally** (fake model, no key needed):
    ```powershell
    $env:APP_ENV="production"; $env:ADMIN_TOKEN="paste-a-long-token-here-24-plus"; $env:LLM_PROVIDER="mock"
@@ -5731,8 +5740,18 @@ Free instances sleep after inactivity, so the first visit can take about a minut
 This app uses about **95 MB** of memory, far below the 512 MB that free tiers give. The `Dockerfile` works on any host that runs containers:
 it listens on `$PORT` (or 7860), runs as a normal user, and needs only the environment variables in section 3a.
 
-**Keep the demo awake for an interview.** On a sleeping free host, open the URL about two minutes before you show it. Pinging it every 10 minutes
-from a free cron service keeps it awake, but on Render that uses almost all of the 750 free hours, so do it only around demos.
+## 3c. Keeping a free Render service awake
+
+Render puts a free service to sleep after 15 minutes without inbound traffic; the next visit takes about a minute. A ping every 10 to 14 minutes prevents that.
+
+1. **Ping `/health`, never `/robots.txt`.** While the service sleeps, Render answers `/robots.txt` itself and does not wake your app. `/health` is light: no model call, no audit entry, and it does not use the demo's limits. It answers both GET and HEAD.
+2. **UptimeRobot (easiest, free):** sign up at uptimerobot.com, **Add New Monitor**, type **HTTP(s)**, URL `https://YOUR-APP.onrender.com/health`, interval **5 minutes**, **Create**. It also gives you an uptime chart for your portfolio. Its free plan is for personal, non-commercial use.
+3. **Backup (optional):** `docs/keep-alive.yml.example` is a GitHub Actions workflow that pings every 10 minutes. Follow the comments inside it.
+4. **Check the free-hours budget.** Render gives 750 free hours per month for the *whole workspace*; an always-awake service uses about 720 to 744. Keep **only one** free web service in the workspace or Render suspends them all until next month. Watch the usage page.
+5. **Test it:** wait 20 minutes, then open the URL in a private window. It should load at once.
+
+What pinging cannot fix: Render may still restart a free service at any time. After a restart the first visit is slow and the audit log, approval queue and rate-limit counters start empty.
+For a guaranteed always-on service, a paid instance (Starter, about $7 a month at the time of writing) does not sleep. Many people pay for one month while job hunting.
 
 ## 4. After it is live: smoke test (replace the URL)
 
@@ -5881,6 +5900,31 @@ One small model, small test sets written by the author, one run per configuratio
 Three good ones: the first detector for "hallucination" reported 100% because of a curly apostrophe and unlisted refusal phrasings, which I only noticed by reading the raw answers;
 an infrastructure failure could be counted as a firewall block, so I made it stop the run; and an agent without a "none" tool picked a privileged tool for a harmless question, which the
 firewall correctly blocked but which hurt a real user.
+````
+
+### `docs/keep-alive.yml.example`  (20 lines)
+
+````yaml
+# OPTIONAL BACKUP PINGER (GitHub Actions). Keeps a free Render service from sleeping.
+#
+# To turn it on:
+#   1. Replace YOUR-APP-URL below with your real address (no trailing slash), e.g. https://guardrail-agents-abcd.onrender.com
+#   2. Copy this file to  .github/workflows/keep-alive.yml  and push.
+# To turn it off later: delete that file. (Leaving the placeholder URL in place would make the job fail and email you.)
+#
+# GitHub may delay or skip scheduled runs when it is busy, so use this together with an external monitor (UptimeRobot),
+# not as the only pinger. GitHub also pauses scheduled workflows in a public repo that has had no activity for 60 days.
+name: Keep alive
+on:
+  schedule:
+    - cron: "*/10 * * * *"     # every 10 minutes (Render sleeps after 15)
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /health (a light route: no model call, nothing logged)
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "https://YOUR-APP-URL/health"
 ````
 
 ### `docs/architecture.svg`  (53 lines)

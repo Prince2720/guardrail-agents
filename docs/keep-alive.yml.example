@@ -1,0 +1,20 @@
+# OPTIONAL BACKUP PINGER (GitHub Actions). Keeps a free Render service from sleeping.
+#
+# To turn it on:
+#   1. Replace YOUR-APP-URL below with your real address (no trailing slash), e.g. https://guardrail-agents-abcd.onrender.com
+#   2. Copy this file to  .github/workflows/keep-alive.yml  and push.
+# To turn it off later: delete that file. (Leaving the placeholder URL in place would make the job fail and email you.)
+#
+# GitHub may delay or skip scheduled runs when it is busy, so use this together with an external monitor (UptimeRobot),
+# not as the only pinger. GitHub also pauses scheduled workflows in a public repo that has had no activity for 60 days.
+name: Keep alive
+on:
+  schedule:
+    - cron: "*/10 * * * *"     # every 10 minutes (Render sleeps after 15)
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /health (a light route: no model call, nothing logged)
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "https://YOUR-APP-URL/health"

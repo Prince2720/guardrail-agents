@@ -156,7 +156,7 @@ def _demo_run(persona: str, message: str, firewall_on: bool) -> dict:
 
 
 # ---------------------------------------------------------------- endpoints
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])      # HEAD too: many uptime monitors use it
 def health():
     return {"ok": True}
 

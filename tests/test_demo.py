@@ -201,3 +201,12 @@ def test_pages_load_nothing_from_other_sites():
         assert "http://" not in html and "https://" not in html, path     # no CDN, web fonts or trackers
         assert "<script src" not in html and "<link" not in html, path
     assert "Same attack, two systems" in c.get("/").text and "Live dashboard" in c.get("/dashboard").text
+
+
+def test_health_answers_head_and_get_and_is_cheap():
+    """Uptime monitors (and keep-alive pings) often use HEAD. The endpoint must answer both, touch no model, and write no audit event."""
+    from app.audit import log
+    before = len(log.all_events())
+    assert c.get("/health").json() == {"ok": True}
+    assert c.head("/health").status_code == 200
+    assert len(log.all_events()) == before            # pings never pollute the audit log or the dashboard
